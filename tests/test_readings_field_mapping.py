@@ -274,3 +274,10 @@ def test_normalizer_treats_wind_speed_like_wind_avg():
     assert isinstance(normalized["wind_avg"], float)
     assert isinstance(normalized["wind_speed"], float)
     assert normalized["wind_speed"] == pytest.approx(0.66)
+
+
+def test_hub_daily_rain_is_stored():
+    """The hub's local broadcast has its own name for today's rain; 0 is a real total."""
+    for rain in (4.2, 0):
+        got = row_as_dict("weatherflow_obs", {"local_day_rain_accumulation": rain})
+        assert got["precip_accum_local_day_mm"] == rain

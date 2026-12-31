@@ -84,6 +84,7 @@ FIELD_TO_COLUMN = {
     "calculated_wind_chill": "wind_chill_c",
     "wind_chill": "wind_chill_c",
     "battery": "battery_voltage_v",
+    "local_day_rain_accumulation": "precip_accum_local_day_mm",  # the hub's own name
     "local_daily_rain_accumulation": "precip_accum_local_day_mm",
     "precip_accum_local_day": "precip_accum_local_day_mm",
     "precip_accum_local_yesterday": "precip_accum_local_yesterday_mm",
@@ -251,66 +252,33 @@ class TimescaleDBStorage:
             return True
         return False
 
-    async def _write_raw(self, measurement, tags, fields, timestamp):
-        """Write one row to weatherflow_raw (all measurement types)."""
-        row = _build_raw_row(measurement, tags, fields, timestamp)
-        async with self.pool.connection() as conn:
-            async with conn.cursor() as cur:
-                await cur.execute(INSERT_RAW_SQL, row)
-            await conn.commit()
-
-    async def _write_raw_batch(self, batch):
-        """Write a batch to weatherflow_raw."""
-        rows = []
-        for measurement, tags, fields, timestamp in batch:
-            if not isinstance(tags, dict) or not isinstance(fields, dict):
-                continue
-            rows.append(_build_raw_row(measurement, tags, fields, timestamp))
-        if not rows:
-            return
-        batch_size = config.WEATHERFLOW_COLLECTOR_TIMESCALEDB_BATCH_SIZE
-        for i in range(0, len(rows), batch_size):
-            chunk = rows[i : i + batch_size]
-            async with self.pool.connection() as conn:
-                async with conn.cursor() as cur:
-                    await cur.executemany(INSERT_RAW_SQL, chunk)
-                await conn.commit()
-
     async def save_data(self, measurement, tags, fields, timestamp=None):
-        await self._write_raw(measurement, tags, fields, timestamp)
-
-        if not self._is_observation(measurement):
-            return
-
-        row = _build_readings_row(measurement, tags, fields, timestamp)
-        async with self.pool.connection() as conn:
-            async with conn.cursor() as cur:
-                await cur.execute(INSERT_READINGS_SQL, row)
-            await conn.commit()
+        await self.save_batch_data([(measurement, tags, fields, timestamp)])
 
     async def save_batch_data(self, batch):
+        """Write every row to weatherflow_raw and observations to weather.readings.
+
+        One transaction for both, so a retry after a failure repeats nothing.
+        """
+        batch = [
+            item for item in batch if isinstance(item[1], dict) and isinstance(item[2], dict)
+        ]
         if not batch:
             return
-
-        await self._write_raw_batch(batch)
-
-        obs_rows = []
-        for measurement, tags, fields, timestamp in batch:
-            if not isinstance(tags, dict) or not isinstance(fields, dict):
-                continue
-            if self._is_observation(measurement):
-                obs_rows.append(_build_readings_row(measurement, tags, fields, timestamp))
-
-        if not obs_rows:
-            return
-
+        rows_by_sql = (
+            (INSERT_RAW_SQL, [_build_raw_row(*item) for item in batch]),
+            (
+                INSERT_READINGS_SQL,
+                [_build_readings_row(*item) for item in batch if self._is_observation(item[0])],
+            ),
+        )
         batch_size = config.WEATHERFLOW_COLLECTOR_TIMESCALEDB_BATCH_SIZE
-        for i in range(0, len(obs_rows), batch_size):
-            chunk = obs_rows[i : i + batch_size]
-            async with self.pool.connection() as conn:
-                async with conn.cursor() as cur:
-                    await cur.executemany(INSERT_READINGS_SQL, chunk)
-                await conn.commit()
+        # The pool commits when the block ends and rolls back if it raises.
+        async with self.pool.connection() as conn:
+            async with conn.cursor() as cur:
+                for sql, rows in rows_by_sql:
+                    for i in range(0, len(rows), batch_size):
+                        await cur.executemany(sql, rows[i : i + batch_size])
 
     async def update(self, data):
         if not self._ready:
@@ -342,6 +310,7 @@ class TimescaleDBStorage:
                     "error_count": 0,
                 }
             self.metrics_by_client_type[collector_type]["error_count"] += 1
+            raise  # the event manager retries only when this raises
 
         if collector_type not in self.metrics_by_client_type:
             self.metrics_by_client_type[collector_type] = {

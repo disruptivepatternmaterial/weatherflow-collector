@@ -261,13 +261,13 @@ class UDPHandler(BaseDataHandler):
         timestamp = device_data.get("timestamp", 0)
         fields = {
             "timestamp": timestamp,
-            "uptime": device_data.get("uptime", 0),
-            "voltage": device_data.get("voltage", 0),
-            "firmware_revision": device_data.get("firmware_revision", 0),
-            "rssi": device_data.get("rssi", 0),
-            "hub_rssi": device_data.get("hub_rssi", 0),
-            "sensor_status": device_data.get("sensor_status", 0),
-            "debug": device_data.get("debug", 0),
+            "uptime": device_data.get("uptime"),
+            "voltage": device_data.get("voltage"),
+            "firmware_revision": device_data.get("firmware_revision"),
+            "rssi": device_data.get("rssi"),
+            "hub_rssi": device_data.get("hub_rssi"),
+            "sensor_status": device_data.get("sensor_status"),
+            "debug": device_data.get("debug"),
         }
 
         # Extract station information
@@ -345,10 +345,10 @@ class UDPHandler(BaseDataHandler):
 
         fields = {
             "timestamp": timestamp,
-            "firmware_revision": hub_status_data.get("firmware_revision", 0),
-            "uptime": hub_status_data.get("uptime", 0),
-            "rssi": hub_status_data.get("rssi", 0),
-            "seq": hub_status_data.get("seq", 0),
+            "firmware_revision": hub_status_data.get("firmware_revision"),
+            "uptime": hub_status_data.get("uptime"),
+            "rssi": hub_status_data.get("rssi"),
+            "seq": hub_status_data.get("seq"),
             # Process reset_flags, radio_stats, mqtt_stats, and other fields here
         }
 
