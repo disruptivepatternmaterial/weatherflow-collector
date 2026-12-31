@@ -464,7 +464,7 @@ def normalize_fields(fields):
         "illuminance": int,
         "lightning_strike_avg_distance": float,
         "lightning_strike_count": int,
-        "local_daily_rain_accumulation": float,
+        "local_day_rain_accumulation": float,
         "local_daily_rain_accumulation": float,
         "local_daily_rain_accumulation_final": float,
         "local_precipitation_accumulation_final": float,
